@@ -1,0 +1,5 @@
+worker_id,total_dough_balls,total_matzah_sheets,total_objects
+worker_1,1,12,13
+worker_2,5,8,13
+worker_3,0,14,14
+worker_4,1,16,17

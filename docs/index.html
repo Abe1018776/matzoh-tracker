@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Matzoh Tracker - Multi-Camera Viewer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #1a1a2e; color: #eee; }
+
+  .header { background: #16213e; padding: 16px 24px; border-bottom: 2px solid #0f3460; }
+  .header h1 { font-size: 1.4em; color: #e94560; }
+  .header p { font-size: 0.85em; color: #888; margin-top: 4px; }
+
+  .tabs { display: flex; gap: 0; background: #16213e; border-bottom: 2px solid #0f3460; padding: 0 24px; }
+  .tab { padding: 10px 20px; cursor: pointer; color: #888; border-bottom: 3px solid transparent; transition: all 0.2s; }
+  .tab:hover { color: #ccc; }
+  .tab.active { color: #e94560; border-bottom-color: #e94560; }
+
+  .panel { display: none; padding: 24px; }
+  .panel.active { display: block; }
+
+  /* Camera Grid */
+  .cam-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .cam-card { background: #16213e; border-radius: 8px; overflow: hidden; border: 1px solid #0f3460; }
+  .cam-card h3 { padding: 8px 12px; background: #0f3460; font-size: 0.9em; }
+  .cam-card img, .cam-card video { width: 100%; display: block; cursor: pointer; }
+
+  /* Calibration */
+  .calib-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .calib-card { background: #16213e; border-radius: 8px; overflow: hidden; border: 1px solid #0f3460; position: relative; }
+  .calib-card h3 { padding: 8px 12px; background: #0f3460; font-size: 0.9em; }
+  .calib-card img { width: 100%; display: block; }
+
+  /* BEV */
+  .bev-section { text-align: center; }
+  .bev-section img, .bev-section video { max-height: 80vh; border-radius: 8px; border: 1px solid #0f3460; }
+
+  /* Summary */
+  .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+  .stat-card { background: #16213e; border-radius: 8px; padding: 20px; text-align: center; border: 1px solid #0f3460; }
+  .stat-card .number { font-size: 2.5em; font-weight: bold; color: #e94560; }
+  .stat-card .label { font-size: 0.85em; color: #888; margin-top: 4px; }
+
+  table { width: 100%; border-collapse: collapse; background: #16213e; border-radius: 8px; overflow: hidden; }
+  th { background: #0f3460; padding: 12px 16px; text-align: left; font-size: 0.85em; }
+  td { padding: 10px 16px; border-top: 1px solid #0f3460; }
+  tr:hover td { background: #1a1a3e; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.8em; }
+  .badge-dough { background: #ff9800; color: #000; }
+  .badge-matzah { background: #4caf50; color: #fff; }
+
+  /* Annotated Videos */
+  .video-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .video-card { background: #16213e; border-radius: 8px; overflow: hidden; border: 1px solid #0f3460; }
+  .video-card h3 { padding: 8px 12px; background: #0f3460; font-size: 0.9em; }
+  .video-card video { width: 100%; display: block; }
+
+  /* Lightbox */
+  .lightbox { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 1000; justify-content: center; align-items: center; cursor: pointer; }
+  .lightbox.show { display: flex; }
+  .lightbox img { max-width: 95%; max-height: 95%; object-fit: contain; }
+
+  @media (max-width: 768px) {
+    .cam-grid, .calib-grid, .video-grid, .summary-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Matzoh Bakery Tracker</h1>
+  <p>Multi-Camera Fusion Pipeline &mdash; Roboflow YOLOv11s v8 + ByteTrack + Spatial Fusion</p>
+</div>
+
+<div class="tabs">
+  <div class="tab active" data-tab="summary">Summary</div>
+  <div class="tab" data-tab="cameras">Raw Cameras</div>
+  <div class="tab" data-tab="calibration">Calibration</div>
+  <div class="tab" data-tab="annotated">Annotated Videos</div>
+  <div class="tab" data-tab="bev">Bird's Eye View</div>
+</div>
+
+<!-- Summary Panel -->
+<div class="panel active" id="summary">
+  <div class="summary-grid">
+    <div class="stat-card">
+      <div class="number">67</div>
+      <div class="label">Unique Objects Tracked</div>
+    </div>
+    <div class="stat-card">
+      <div class="number">7</div>
+      <div class="label">Dough Balls</div>
+    </div>
+    <div class="stat-card">
+      <div class="number">50</div>
+      <div class="label">Matzah Sheets</div>
+    </div>
+    <div class="stat-card">
+      <div class="number">60s</div>
+      <div class="label">Demo Duration</div>
+    </div>
+  </div>
+
+  <h3 style="margin-bottom: 12px; color: #e94560;">Per-Worker Output</h3>
+  <table>
+    <thead>
+      <tr><th>Worker</th><th>Dough Balls</th><th>Matzah Sheets</th><th>Total</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Worker 1</td><td><span class="badge badge-dough">1</span></td><td><span class="badge badge-matzah">12</span></td><td>13</td></tr>
+      <tr><td>Worker 2</td><td><span class="badge badge-dough">5</span></td><td><span class="badge badge-matzah">8</span></td><td>13</td></tr>
+      <tr><td>Worker 3</td><td><span class="badge badge-dough">0</span></td><td><span class="badge badge-matzah">14</span></td><td>14</td></tr>
+      <tr><td>Worker 4</td><td><span class="badge badge-dough">1</span></td><td><span class="badge badge-matzah">16</span></td><td>17</td></tr>
+    </tbody>
+    <tfoot>
+      <tr style="font-weight:bold; border-top: 2px solid #e94560;"><td>TOTAL</td><td>7</td><td>50</td><td>57</td></tr>
+    </tfoot>
+  </table>
+
+  <p style="margin-top: 16px; color: #666; font-size: 0.85em;">
+    * Using placeholder calibration. Accuracy will improve with real table corner mapping.
+  </p>
+</div>
+
+<!-- Raw Cameras Panel -->
+<div class="panel" id="cameras">
+  <h3 style="margin-bottom: 12px;">Raw Camera Frames (t=10s)</h3>
+  <div class="cam-grid">
+    <div class="cam-card"><h3>Camera 0 — Right side, near end</h3><img src="calibration_frames/cam0_frame.jpg" onclick="showLightbox(this.src)"></div>
+    <div class="cam-card"><h3>Camera 1 — Left side, near end</h3><img src="calibration_frames/cam1_frame.jpg" onclick="showLightbox(this.src)"></div>
+    <div class="cam-card"><h3>Camera 2 — Left side, far end</h3><img src="calibration_frames/cam2_frame.jpg" onclick="showLightbox(this.src)"></div>
+    <div class="cam-card"><h3>Camera 3 — Right side, far end</h3><img src="calibration_frames/cam3_frame.jpg" onclick="showLightbox(this.src)"></div>
+  </div>
+</div>
+
+<!-- Calibration Panel -->
+<div class="panel" id="calibration">
+  <h3 style="margin-bottom: 8px;">Table Corner Estimates</h3>
+  <p style="margin-bottom: 16px; color: #888; font-size: 0.85em;">Yellow polygon = estimated table edges. Red/Green/Blue/Yellow dots = corner points. Click to zoom.</p>
+  <div class="calib-grid">
+    <div class="calib-card"><h3>Camera 0</h3><img src="calibration_frames/cam0_calibration.jpg" onclick="showLightbox(this.src)"></div>
+    <div class="calib-card"><h3>Camera 1</h3><img src="calibration_frames/cam1_calibration.jpg" onclick="showLightbox(this.src)"></div>
+    <div class="calib-card"><h3>Camera 2</h3><img src="calibration_frames/cam2_calibration.jpg" onclick="showLightbox(this.src)"></div>
+    <div class="calib-card"><h3>Camera 3</h3><img src="calibration_frames/cam3_calibration.jpg" onclick="showLightbox(this.src)"></div>
+  </div>
+</div>
+
+<!-- Annotated Videos Panel -->
+<div class="panel" id="annotated">
+  <h3 style="margin-bottom: 12px;">Annotated Detection Videos (60s demo)</h3>
+  <div class="video-grid">
+    <div class="video-card"><h3>Camera 0 — Annotated</h3><video src="output/cam0_annotated.mp4" controls preload="metadata"></video></div>
+    <div class="video-card"><h3>Camera 1 — Annotated</h3><video src="output/cam1_annotated.mp4" controls preload="metadata"></video></div>
+    <div class="video-card"><h3>Camera 2 — Annotated</h3><video src="output/cam2_annotated.mp4" controls preload="metadata"></video></div>
+    <div class="video-card"><h3>Camera 3 — Annotated</h3><video src="output/cam3_annotated.mp4" controls preload="metadata"></video></div>
+  </div>
+</div>
+
+<!-- BEV Panel -->
+<div class="panel" id="bev">
+  <h3 style="margin-bottom: 12px;">Bird's Eye View — Fused Table Plane</h3>
+  <div class="bev-section">
+    <div style="margin-bottom: 16px;">
+      <h4 style="color: #888; margin-bottom: 8px;">Snapshot (peak detections frame)</h4>
+      <img src="output/bev_snapshot.png" onclick="showLightbox(this.src)" style="cursor:pointer;">
+    </div>
+    <div>
+      <h4 style="color: #888; margin-bottom: 8px;">Animation</h4>
+      <video src="output/bev_video.mp4" controls preload="metadata" style="max-width: 600px;"></video>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox" onclick="this.classList.remove('show')">
+  <img id="lightbox-img" src="">
+</div>
+
+<script>
+  // Tab switching
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(tab.dataset.tab).classList.add('active');
+    });
+  });
+
+  // Lightbox
+  function showLightbox(src) {
+    document.getElementById('lightbox-img').src = src;
+    document.getElementById('lightbox').classList.add('show');
+  }
+</script>
+</body>
+</html>
