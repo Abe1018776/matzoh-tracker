@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Matzoh Tracker</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1117; color: #e0e0e0; min-height: 100vh; }
+
+    header { background: linear-gradient(135deg, #1a1d2e, #252840); padding: 14px 24px; border-bottom: 1px solid #2d3148; display: flex; align-items: center; justify-content: space-between; }
+    header h1 { font-size: 20px; font-weight: 700; color: #f0c040; }
+    header .sub { font-size: 11px; color: #8888aa; margin-top: 2px; }
+
+    .layout { display: grid; grid-template-columns: 1fr 340px; gap: 14px; padding: 14px 18px; max-width: 1500px; margin: 0 auto; height: calc(100vh - 60px); }
+    .left { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+    .right { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button { padding: 8px 18px; border: none; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all .15s; }
+    button:hover { transform: translateY(-1px); }
+    button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+    .btn-b { background: linear-gradient(135deg,#3b82f6,#2563eb); color: #fff; }
+    .btn-r { background: linear-gradient(135deg,#ef4444,#dc2626); color: #fff; }
+
+    .upload-area { border: 2px dashed #3d4168; border-radius: 8px; padding: 10px 14px; text-align: center; cursor: pointer; background: #1a1d2e; font-size: 11px; color: #8888aa; transition: all .2s; flex: 1; min-width: 160px; }
+    .upload-area:hover { border-color: #3b82f6; background: #1e2238; }
+    .upload-area input { display: none; }
+    .file-name { font-size: 10px; color: #60a5fa; word-break: break-all; }
+
+    .pbar-wrap { height: 4px; background: #1a1d2e; border-radius: 2px; overflow: hidden; }
+    .pbar { height: 100%; background: linear-gradient(90deg,#3b82f6,#22c55e); width: 0%; transition: width .3s; }
+
+    .canvas-wrap { flex: 1; background: #000; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; position: relative; min-height: 300px; }
+    .canvas-wrap canvas { max-width: 100%; max-height: 100%; }
+    #ph { color: #555; font-size: 14px; position: absolute; }
+
+    .card { background: #1a1d2e; border-radius: 10px; border: 1px solid #2d3148; padding: 14px; }
+    .card h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #8888aa; margin-bottom: 10px; }
+    .info-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 11px; }
+    .info-row .l { color: #8888aa; }
+    .info-row .v { color: #e0e0e0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    #workersContainer { display: flex; flex-direction: column; gap: 6px; }
+    .worker-entry { padding: 10px 12px; background: #12141f; border-radius: 8px; border-left: 4px solid; }
+    .worker-entry .we-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .worker-entry .we-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .worker-entry .we-name { font-size: 12px; font-weight: 600; color: #e0e0e0; }
+    .worker-entry .we-side { font-size: 10px; color: #8888aa; margin-left: auto; padding: 2px 8px; background: #1a1d2e; border-radius: 10px; }
+    .we-counts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .we-c { text-align: center; padding: 5px; border-radius: 5px; background: #1a1d2e; }
+    .we-c .n { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .we-c .lb { font-size: 9px; color: #8888aa; }
+    .we-c.matzah .n { color: #22c55e; }
+    .we-c.dough .n { color: #60a5fa; }
+
+    .totals { display: flex; justify-content: space-between; padding: 10px 12px; background: #252840; border-radius: 8px; margin-top: 8px; }
+    .totals .tn { font-size: 20px; font-weight: 800; color: #f0c040; }
+    .totals .tl { font-size: 10px; color: #aaa; }
+
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 14px; font-size: 10px; font-weight: 600; }
+    .b-idle { background: #2d3148; color: #8888aa; }
+    .b-load { background: #2a2510; color: #f0c040; animation: pulse 1.5s infinite; }
+    .b-run { background: #1e3a2f; color: #22c55e; animation: pulse 1.5s infinite; }
+    .b-done { background: #2a2510; color: #f0c040; }
+    .b-err { background: #3a1515; color: #ef4444; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.55} }
+
+    .speed-controls { display: flex; gap: 5px; align-items: center; font-size: 11px; color: #8888aa; }
+    .speed-controls select { background: #2d3148; color: #e0e0e0; border: 1px solid #3d4168; border-radius: 5px; padding: 3px 6px; font-size: 11px; }
+    .speed-controls input[type=range] { width: 80px; accent-color: #3b82f6; }
+
+    #loadingOverlay { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; gap: 16px; }
+    #loadingOverlay .spinner { width: 40px; height: 40px; border: 4px solid #333; border-top-color: #f0c040; border-radius: 50%; animation: spin .8s linear infinite; }
+    #loadingOverlay p { color: #ccc; font-size: 14px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <p id="loadingMsg">Loading MediaPipe Hand Detection model...</p>
+</div>
+
+<header>
+  <div>
+    <h1>Matzoh Tracker</h1>
+    <div class="sub">Dynamic Hand-Tracked Workspaces &mdash; MediaPipe + YOLO &mdash; Cloudflare Edge</div>
+  </div>
+  <span id="badge" class="badge b-idle">IDLE</span>
+</header>
+
+<div class="layout">
+  <div class="left">
+    <div class="controls">
+      <div class="upload-area" id="uploadArea">
+        <input type="file" id="fileInput" accept="video/mp4,video/avi,video/quicktime">
+        Drop video or click to browse
+      </div>
+      <button class="btn-b" id="btnStart" onclick="startProcessing()" disabled>Start</button>
+      <button class="btn-r" id="btnStop" onclick="stopProcessing()" disabled>Stop</button>
+      <div class="speed-controls">
+        <label>FPS:</label>
+        <select id="fpsSelect"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="5">5</option></select>
+      </div>
+      <div class="speed-controls">
+        <label>Radius:</label>
+        <input type="range" id="radiusSlider" min="100" max="600" value="320" step="20">
+        <span id="radiusVal">320</span>
+      </div>
+    </div>
+    <div id="fileName" class="file-name"></div>
+    <div class="pbar-wrap"><div id="pbar" class="pbar"></div></div>
+    <div class="canvas-wrap">
+      <span id="ph">Load a video to begin</span>
+      <canvas id="canvas" style="display:none"></canvas>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="card">
+      <h2>Processing</h2>
+      <div class="info-row"><span class="l">Frame</span><span class="v" id="iFrame">--</span></div>
+      <div class="info-row"><span class="l">Progress</span><span class="v" id="iProg">0%</span></div>
+      <div class="info-row"><span class="l">Speed</span><span class="v" id="iFps">--</span></div>
+      <div class="info-row"><span class="l">Hands detected</span><span class="v" id="iHands">--</span></div>
+      <div class="info-row"><span class="l">Workers tracked</span><span class="v" id="iWorkers">--</span></div>
+      <div class="info-row"><span class="l">Products found</span><span class="v" id="iDets">--</span></div>
+    </div>
+    <div class="card">
+      <h2>Workers</h2>
+      <div id="workersContainer"><p style="font-size:11px;color:#555">Workers will appear here once processing starts...</p></div>
+      <div class="totals">
+        <div><div class="tl">Total Matzah</div><div class="tn" id="tm">0</div></div>
+        <div style="text-align:right"><div class="tl">Total Dough</div><div class="tn" id="td">0</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Legend</h2>
+      <p style="font-size:10px;color:#8888aa;line-height:1.6">
+        <b style="color:#f0c040">Yellow dashed line</b> = Table center (left/right split)<br>
+        <b style="color:#fff">Colored circles</b> = Worker workspace radius<br>
+        <b style="color:#ff6b6b">Hand markers</b> = Detected hand positions<br>
+        <b style="color:#22c55e">Green boxes</b> = Matzah sheets<br>
+        <b style="color:#60a5fa">Blue boxes</b> = Dough balls<br>
+        Lines from products to worker = assignment
+      </p>
+    </div>
+  </div>
+</div>
+
+<video id="vid" style="display:none" muted></video>
+
+<script type="module">
+// ═══════════════════════════════════════════════════════════════════════
+// MEDIAPIPE HAND DETECTION SETUP
+// ═══════════════════════════════════════════════════════════════════════
+import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs";
+
+let handLandmarker = null;
+
+async function initMediaPipe() {
+  try {
+    document.getElementById('loadingMsg').textContent = 'Loading MediaPipe vision runtime...';
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm"
+    );
+    document.getElementById('loadingMsg').textContent = 'Loading hand detection model...';
+    handLandmarker = await HandLandmarker.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
+        delegate: "GPU"
+      },
+      numHands: 10,
+      runningMode: "IMAGE",
+      minHandDetectionConfidence: 0.35,
+      minHandPresenceConfidence: 0.35,
+      minTrackingConfidence: 0.35,
+    });
+    document.getElementById('loadingOverlay').style.display = 'none';
+    console.log('MediaPipe HandLandmarker ready');
+  } catch (e) {
+    document.getElementById('loadingMsg').textContent = 'Error loading MediaPipe: ' + e.message + '. Retrying with CPU...';
+    console.warn('GPU delegate failed, trying CPU:', e);
+    try {
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm"
+      );
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
+          delegate: "CPU"
+        },
+        numHands: 10,
+        runningMode: "IMAGE",
+        minHandDetectionConfidence: 0.35,
+        minHandPresenceConfidence: 0.35,
+        minTrackingConfidence: 0.35,
+      });
+      document.getElementById('loadingOverlay').style.display = 'none';
+      console.log('MediaPipe HandLandmarker ready (CPU)');
+    } catch (e2) {
+      document.getElementById('loadingMsg').textContent = 'Failed to load hand detection. Check network/proxy. Error: ' + e2.message;
+    }
+  }
+}
+
+initMediaPipe();
+
+// ═══════════════════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════════════════
+const CLASS_NAMES = { 0: "dough_ball", 1: "matzah_sheet" };
+const INFER_MAX = 1920;
+
+// Table midline in original 3840x2160 coords (perspective line down center)
+// From near end (bottom) to far end (top)
+const MIDLINE_BOTTOM = [2100, 2160];
+const MIDLINE_TOP    = [1400, 520];
+
+// ROI boundary — only process within this region
+const ROI = [[580, 2160], [3840, 2160], [3840, 1350], [2500, 520], [330, 520]];
+
+// Worker colors
+const WCOLORS = [
+  '#ff6b6b', '#4ecdc4', '#45b7d1', '#f7dc6f', '#bb8fce',
+  '#82e0aa', '#f1948a', '#85c1e9', '#f0b27a', '#d5a6e6',
+  '#73d8c0', '#ffb3ba', '#bae1ff', '#ffd700', '#98fb98'
+];
+
+// Hand pairing: max distance between two hands to be same worker (in 3840x2160 px)
+const HAND_PAIR_DIST = 500;
+
+// Worker tracking: max distance to match a worker across frames
+const WORKER_MATCH_DIST = 400;
+// Keep workers alive for many frames even if hands disappear
+// (person pulls hands back, moves, adjusts apron, etc.)
+const WORKER_LOST_MAX = 60; // ~30 seconds at 2fps
+
+// ═══════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════
+let videoFile = null;
+let running = false;
+let stopRequested = false;
+
+// Tracked workers: { id, cx, cy, hands: [{x,y},...], side, color, lost }
+let workers = [];
+let nextWorkerId = 1;
+// Counts: Map<workerId, { matzah_sheet: Set<trackId>, dough_ball: Set<trackId> }>
+let workerCounts = new Map();
+
+// Product tracker (IOU-based)
+let productTracks = [];
+let nextProductId = 1;
+const PROD_IOU_THRESH = 0.12;
+// Keep products alive even when temporarily occluded (rolled under pin, picked up, etc.)
+const PROD_LOST_MAX = 30; // ~15 seconds at 2fps
+
+// Sticky assignment: once a product is assigned to a worker, it stays assigned
+// Map<productId, workerId>
+let stickyAssignments = new Map();
+
+// ═══════════════════════════════════════════════════════════════════════
+// ELEMENTS
+// ═══════════════════════════════════════════════════════════════════════
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const vid = document.getElementById('vid');
+const uploadArea = document.getElementById('uploadArea');
+const fileInput = document.getElementById('fileInput');
+const radiusSlider = document.getElementById('radiusSlider');
+const radiusVal = document.getElementById('radiusVal');
+
+radiusSlider.addEventListener('input', () => { radiusVal.textContent = radiusSlider.value; });
+
+// ═══════════════════════════════════════════════════════════════════════
+// FILE UPLOAD
+// ═══════════════════════════════════════════════════════════════════════
+uploadArea.addEventListener('click', () => fileInput.click());
+uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+uploadArea.addEventListener('drop', e => {
+  e.preventDefault(); uploadArea.classList.remove('dragover');
+  if (e.dataTransfer.files.length) pickFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) pickFile(fileInput.files[0]); });
+
+function pickFile(file) {
+  videoFile = file;
+  document.getElementById('fileName').textContent = file.name + ' (' + (file.size/1e6).toFixed(1) + ' MB)';
+  uploadArea.textContent = 'Loaded — click Start';
+  document.getElementById('btnStart').disabled = false;
+  vid.src = URL.createObjectURL(file);
+  vid.load();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// GEOMETRY HELPERS
+// ═══════════════════════════════════════════════════════════════════════
+
+// Get midline X at a given Y
+function midlineX(y) {
+  const t = (MIDLINE_BOTTOM[1] - y) / (MIDLINE_BOTTOM[1] - MIDLINE_TOP[1]);
+  return MIDLINE_BOTTOM[0] + t * (MIDLINE_TOP[0] - MIDLINE_BOTTOM[0]);
+}
+
+// Which side of the table is point (x, y)?
+function tableSide(x, y) {
+  return x < midlineX(y) ? 'Left' : 'Right';
+}
+
+function pointInPolygon(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+function iou(a, b) {
+  const x1 = Math.max(a.x1, b.x1), y1 = Math.max(a.y1, b.y1);
+  const x2 = Math.min(a.x2, b.x2), y2 = Math.min(a.y2, b.y2);
+  const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  if (!inter) return 0;
+  return inter / ((a.x2-a.x1)*(a.y2-a.y1) + (b.x2-b.x1)*(b.y2-b.y1) - inter);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// HAND DETECTION (MediaPipe — runs locally in browser)
+// ═══════════════════════════════════════════════════════════════════════
+// Offscreen canvas for hand detection at reduced res
+const handCanvas = new OffscreenCanvas(960, 540);
+const handCtx = handCanvas.getContext('2d');
+
+function detectHands() {
+  if (!handLandmarker) return [];
+
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (!vw || !vh) return [];
+
+  // Draw to offscreen canvas at reduced res for speed
+  handCanvas.width = 960;
+  handCanvas.height = 540;
+  handCtx.drawImage(vid, 0, 0, 960, 540);
+
+  // Create an ImageBitmap isn't needed - we can use canvas directly
+  // MediaPipe needs a regular canvas, not OffscreenCanvas
+  // We'll use the main canvas temporarily... no, let's create a temp one
+  const tmpCanvas = document.createElement('canvas');
+  tmpCanvas.width = 960; tmpCanvas.height = 540;
+  const tmpCtx = tmpCanvas.getContext('2d');
+  tmpCtx.drawImage(vid, 0, 0, 960, 540);
+
+  const result = handLandmarker.detect(tmpCanvas);
+
+  const scaleX = vw / 960;
+  const scaleY = vh / 540;
+
+  // Extract hand centers in original video coordinates
+  const hands = [];
+  if (result.landmarks) {
+    for (const landmarks of result.landmarks) {
+      // Use wrist (0) and middle finger MCP (9) as reference points
+      const wrist = landmarks[0];
+      const mcp = landmarks[9];
+      // Centroid of key landmarks
+      const cx = ((wrist.x + mcp.x) / 2) * 960 * scaleX;
+      const cy = ((wrist.y + mcp.y) / 2) * 540 * scaleY;
+
+      // Also get fingertip positions for visualization
+      const tips = [4, 8, 12, 16, 20].map(i => ({
+        x: landmarks[i].x * 960 * scaleX,
+        y: landmarks[i].y * 540 * scaleY,
+      }));
+
+      hands.push({ x: cx, y: cy, tips, allLandmarks: landmarks.map(l => ({
+        x: l.x * 960 * scaleX, y: l.y * 540 * scaleY
+      }))});
+    }
+  }
+  return hands;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// HAND → WORKER CLUSTERING
+// ═══════════════════════════════════════════════════════════════════════
+function clusterHandsToWorkers(hands) {
+  // Pair hands that are close together → same worker (2 hands)
+  // Single hands → also a worker
+  const used = new Set();
+  const clusters = [];
+
+  // Sort all pairs by distance
+  const pairs = [];
+  for (let i = 0; i < hands.length; i++) {
+    for (let j = i + 1; j < hands.length; j++) {
+      const d = dist(hands[i], hands[j]);
+      if (d < HAND_PAIR_DIST) pairs.push({ i, j, d });
+    }
+  }
+  pairs.sort((a, b) => a.d - b.d);
+
+  // Greedy match closest pairs
+  for (const p of pairs) {
+    if (used.has(p.i) || used.has(p.j)) continue;
+    used.add(p.i); used.add(p.j);
+    const cx = (hands[p.i].x + hands[p.j].x) / 2;
+    const cy = (hands[p.i].y + hands[p.j].y) / 2;
+    clusters.push({ cx, cy, hands: [hands[p.i], hands[p.j]] });
+  }
+
+  // Remaining unpaired hands
+  for (let i = 0; i < hands.length; i++) {
+    if (used.has(i)) continue;
+    clusters.push({ cx: hands[i].x, cy: hands[i].y, hands: [hands[i]] });
+  }
+
+  return clusters;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// WORKER TRACKER (persistent IDs across frames)
+// ═══════════════════════════════════════════════════════════════════════
+function updateWorkerTracker(clusters) {
+  const usedWorkers = new Set();
+  const usedClusters = new Set();
+
+  // Match existing workers to new clusters by distance
+  const matches = [];
+  for (let wi = 0; wi < workers.length; wi++) {
+    for (let ci = 0; ci < clusters.length; ci++) {
+      const d = dist({ x: workers[wi].cx, y: workers[wi].cy }, { x: clusters[ci].cx, y: clusters[ci].cy });
+      if (d < WORKER_MATCH_DIST) matches.push({ wi, ci, d });
+    }
+  }
+  matches.sort((a, b) => a.d - b.d);
+
+  for (const m of matches) {
+    if (usedWorkers.has(m.wi) || usedClusters.has(m.ci)) continue;
+    usedWorkers.add(m.wi);
+    usedClusters.add(m.ci);
+
+    // Update existing worker position (smooth with EMA)
+    const w = workers[m.wi];
+    const c = clusters[m.ci];
+    w.cx = w.cx * 0.3 + c.cx * 0.7;
+    w.cy = w.cy * 0.3 + c.cy * 0.7;
+    w.hands = c.hands;
+    w.side = tableSide(w.cx, w.cy);
+    w.lost = 0;
+  }
+
+  // Create new workers for unmatched clusters
+  for (let ci = 0; ci < clusters.length; ci++) {
+    if (usedClusters.has(ci)) continue;
+    const c = clusters[ci];
+    const id = nextWorkerId++;
+    const color = WCOLORS[(id - 1) % WCOLORS.length];
+    const side = tableSide(c.cx, c.cy);
+    workers.push({ id, cx: c.cx, cy: c.cy, hands: c.hands, side, color, lost: 0 });
+    workerCounts.set(id, { matzah_sheet: new Set(), dough_ball: new Set() });
+  }
+
+  // Age unmatched workers
+  for (let wi = 0; wi < workers.length; wi++) {
+    if (!usedWorkers.has(wi)) workers[wi].lost++;
+  }
+
+  // Remove dead workers (but keep their counts!)
+  workers = workers.filter(w => w.lost <= WORKER_LOST_MAX);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PRODUCT DETECTION (Roboflow API via Worker proxy)
+// ═══════════════════════════════════════════════════════════════════════
+async function detectProducts() {
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (!vw || !vh) return [];
+
+  let nw = vw, nh = vh;
+  if (Math.max(vw, vh) > INFER_MAX) {
+    if (vw >= vh) { nw = INFER_MAX; nh = Math.round(vh * INFER_MAX / vw); }
+    else { nh = INFER_MAX; nw = Math.round(vw * INFER_MAX / vh); }
+  }
+
+  const oc = new OffscreenCanvas(nw, nh);
+  oc.getContext('2d').drawImage(vid, 0, 0, nw, nh);
+  const blob = await oc.convertToBlob({ type: 'image/jpeg', quality: 0.75 });
+  const b64 = await new Promise(resolve => {
+    const r = new FileReader();
+    r.onloadend = () => resolve(r.result.split(',')[1]);
+    r.readAsDataURL(blob);
+  });
+
+  try {
+    const resp = await fetch('/api/detect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: b64 }),
+    });
+    if (!resp.ok) return [];
+    const result = await resp.json();
+    if (!result.predictions) return [];
+
+    const sx = vw / nw, sy = vh / nh;
+    return result.predictions.map(p => {
+      const cx = p.x * sx, cy = p.y * sy, w = p.width * sx, h = p.height * sy;
+      const className = p.class;
+      let classId = -1;
+      for (const [id, name] of Object.entries(CLASS_NAMES)) {
+        if (name === className) { classId = parseInt(id); break; }
+      }
+      return { x1: cx-w/2, y1: cy-h/2, x2: cx+w/2, y2: cy+h/2, confidence: p.confidence, classId, className };
+    }).filter(d => d.classId >= 0);
+  } catch(e) { console.warn('Detection error:', e); return []; }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PRODUCT TRACKER (IOU-based persistent IDs)
+// ═══════════════════════════════════════════════════════════════════════
+function updateProductTracker(detections) {
+  const used = new Set();
+  for (const t of productTracks) {
+    let bestIdx = -1, bestIou = PROD_IOU_THRESH;
+    for (let i = 0; i < detections.length; i++) {
+      if (used.has(i)) continue;
+      if (detections[i].classId !== t.classId) continue;
+      const v = iou(t, detections[i]);
+      if (v > bestIou) { bestIou = v; bestIdx = i; }
+    }
+    if (bestIdx >= 0) {
+      const d = detections[bestIdx];
+      Object.assign(t, { x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, confidence: d.confidence });
+      t.lost = 0;
+      used.add(bestIdx);
+    } else {
+      t.lost++;
+    }
+  }
+  for (let i = 0; i < detections.length; i++) {
+    if (used.has(i)) continue;
+    const d = detections[i];
+    productTracks.push({ id: nextProductId++, ...d, lost: 0 });
+  }
+  productTracks = productTracks.filter(t => t.lost <= PROD_LOST_MAX);
+  return productTracks.filter(t => t.lost === 0);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// ASSIGN PRODUCTS TO WORKERS
+// ═══════════════════════════════════════════════════════════════════════
+function assignProductsToWorkers(activeProducts) {
+  const radius = parseInt(radiusSlider.value);
+  const assignments = []; // { product, worker, distance }
+
+  for (const p of activeProducts) {
+    const pcx = (p.x1 + p.x2) / 2;
+    const pcy = p.y2; // bottom-center
+
+    // Skip if outside ROI
+    if (!pointInPolygon(pcx, pcy, ROI)) continue;
+
+    let assignedWorker = null;
+
+    // STICKY LOGIC: If this product was already assigned, keep it assigned
+    // to the same worker (even if it drifts outside the radius temporarily)
+    if (stickyAssignments.has(p.id)) {
+      const prevWorkerId = stickyAssignments.get(p.id);
+      const prevWorker = workers.find(w => w.id === prevWorkerId);
+      if (prevWorker) {
+        // Keep the sticky assignment — product stays with this worker
+        assignedWorker = prevWorker;
+      }
+    }
+
+    // NEW ASSIGNMENT: Only if not already sticky-assigned
+    if (!assignedWorker) {
+      let bestDist = Infinity;
+      for (const w of workers) {
+        // Allow matching even to temporarily-lost workers (within half the lost buffer)
+        if (w.lost > WORKER_LOST_MAX / 2) continue;
+        const d = dist({ x: pcx, y: pcy }, { x: w.cx, y: w.cy });
+        if (d < radius && d < bestDist) {
+          bestDist = d;
+          assignedWorker = w;
+        }
+      }
+    }
+
+    if (assignedWorker) {
+      assignments.push({ product: p, worker: assignedWorker, distance: dist({x:pcx,y:pcy}, {x:assignedWorker.cx,y:assignedWorker.cy}) });
+      // Lock in the sticky assignment
+      stickyAssignments.set(p.id, assignedWorker.id);
+      const cn = CLASS_NAMES[p.classId] || 'dough_ball';
+      const counts = workerCounts.get(assignedWorker.id);
+      if (counts && counts[cn]) counts[cn].add(p.id);
+    }
+  }
+
+  // Clean up sticky assignments for products no longer tracked at all
+  for (const [pid] of stickyAssignments) {
+    if (!productTracks.some(t => t.id === pid)) {
+      stickyAssignments.delete(pid);
+    }
+  }
+
+  return assignments;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// CANVAS ANNOTATION
+// ═══════════════════════════════════════════════════════════════════════
+function drawFrame(activeProducts, assignments) {
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (!vw || !vh) return;
+
+  const dispW = Math.min(1280, vw);
+  const dispH = Math.round(dispW * vh / vw);
+  canvas.width = dispW; canvas.height = dispH;
+  const sx = dispW / vw, sy = dispH / vh;
+
+  // Draw video
+  ctx.drawImage(vid, 0, 0, dispW, dispH);
+
+  // Draw ROI (subtle)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(ROI[0][0]*sx, ROI[0][1]*sy);
+  for (let i = 1; i < ROI.length; i++) ctx.lineTo(ROI[i][0]*sx, ROI[i][1]*sy);
+  ctx.closePath();
+  ctx.strokeStyle = 'rgba(255,255,0,0.2)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  // Draw table midline
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(MIDLINE_BOTTOM[0]*sx, MIDLINE_BOTTOM[1]*sy);
+  ctx.lineTo(MIDLINE_TOP[0]*sx, MIDLINE_TOP[1]*sy);
+  ctx.strokeStyle = '#f0c040';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([12, 8]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Label
+  ctx.font = 'bold 12px Segoe UI, sans-serif';
+  ctx.fillStyle = '#f0c040';
+  ctx.globalAlpha = 0.8;
+  ctx.fillText('LEFT', (MIDLINE_BOTTOM[0] - 300)*sx, (MIDLINE_BOTTOM[1] - 40)*sy);
+  ctx.fillText('RIGHT', (MIDLINE_BOTTOM[0] + 100)*sx, (MIDLINE_BOTTOM[1] - 40)*sy);
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  const radius = parseInt(radiusSlider.value);
+
+  // Draw worker workspaces (circles)
+  for (const w of workers) {
+    if (w.lost > 0) continue;
+
+    // Workspace circle
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(w.cx * sx, w.cy * sy, radius * sx, 0, Math.PI * 2);
+    ctx.fillStyle = w.color + '18'; // very transparent fill
+    ctx.fill();
+    ctx.strokeStyle = w.color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Worker ID label
+    ctx.save();
+    ctx.font = 'bold 13px Segoe UI, sans-serif';
+    const label = `W${w.id} (${w.side})`;
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = w.color;
+    ctx.fillRect(w.cx*sx - tw/2 - 4, w.cy*sy - radius*sy - 24, tw + 8, 20);
+    ctx.fillStyle = '#000';
+    ctx.fillText(label, w.cx*sx - tw/2, w.cy*sy - radius*sy - 8);
+    ctx.restore();
+
+    // Draw hand landmarks
+    for (const h of w.hands) {
+      // Hand center dot
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(h.x * sx, h.y * sy, 5, 0, Math.PI * 2);
+      ctx.fillStyle = w.color;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+
+      // Fingertip dots
+      if (h.tips) {
+        for (const tip of h.tips) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(tip.x * sx, tip.y * sy, 3, 0, Math.PI * 2);
+          ctx.fillStyle = w.color + 'aa';
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Hand skeleton lines
+      if (h.allLandmarks) {
+        const lm = h.allLandmarks;
+        ctx.save();
+        ctx.strokeStyle = w.color + '66';
+        ctx.lineWidth = 1;
+        // Connections: wrist→thumb, wrist→index, etc.
+        const connections = [
+          [0,1],[1,2],[2,3],[3,4],  // thumb
+          [0,5],[5,6],[6,7],[7,8],  // index
+          [5,9],[9,10],[10,11],[11,12], // middle
+          [9,13],[13,14],[14,15],[15,16], // ring
+          [13,17],[17,18],[18,19],[19,20], // pinky
+          [0,17] // palm base
+        ];
+        for (const [a, b] of connections) {
+          ctx.beginPath();
+          ctx.moveTo(lm[a].x*sx, lm[a].y*sy);
+          ctx.lineTo(lm[b].x*sx, lm[b].y*sy);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  // Draw product detections
+  for (const p of activeProducts) {
+    const x1 = p.x1*sx, y1 = p.y1*sy, x2 = p.x2*sx, y2 = p.y2*sy;
+    const color = p.classId === 1 ? '#22c55e' : '#60a5fa';
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x1, y1, x2-x1, y2-y1);
+    const lbl = `${p.className}`;
+    ctx.font = '10px Segoe UI, sans-serif';
+    const lw = ctx.measureText(lbl).width;
+    ctx.fillStyle = color;
+    ctx.fillRect(x1, y1-14, lw+6, 14);
+    ctx.fillStyle = '#000';
+    ctx.fillText(lbl, x1+3, y1-3);
+    ctx.restore();
+  }
+
+  // Draw assignment lines (product → worker)
+  for (const a of assignments) {
+    const pcx = ((a.product.x1 + a.product.x2) / 2) * sx;
+    const pcy = a.product.y2 * sy;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(pcx, pcy);
+    ctx.lineTo(a.worker.cx * sx, a.worker.cy * sy);
+    ctx.strokeStyle = a.worker.color + '88';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// UI UPDATES
+// ═══════════════════════════════════════════════════════════════════════
+function updateWorkersUI() {
+  const container = document.getElementById('workersContainer');
+
+  // Get all workers that have counts (including lost ones with history)
+  const workerIds = [...workerCounts.keys()].filter(id => {
+    const c = workerCounts.get(id);
+    return c.matzah_sheet.size > 0 || c.dough_ball.size > 0 || workers.some(w => w.id === id && w.lost === 0);
+  });
+
+  if (workerIds.length === 0) {
+    container.innerHTML = '<p style="font-size:11px;color:#555">No workers detected yet...</p>';
+  } else {
+    let html = '';
+    for (const id of workerIds) {
+      const w = workers.find(w => w.id === id);
+      const c = workerCounts.get(id);
+      const color = w ? w.color : WCOLORS[(id-1) % WCOLORS.length];
+      const side = w ? w.side : '?';
+      const active = w && w.lost === 0;
+      const ms = c ? c.matzah_sheet.size : 0;
+      const db = c ? c.dough_ball.size : 0;
+
+      html += `<div class="worker-entry" style="border-color:${color};${active?'':'opacity:0.5'}">
+        <div class="we-header">
+          <div class="we-dot" style="background:${color}"></div>
+          <span class="we-name">Worker ${id}</span>
+          <span class="we-side">${side} side</span>
+        </div>
+        <div class="we-counts">
+          <div class="we-c matzah"><div class="n">${ms}</div><div class="lb">Matzah</div></div>
+          <div class="we-c dough"><div class="n">${db}</div><div class="lb">Dough</div></div>
+        </div>
+      </div>`;
+    }
+    container.innerHTML = html;
+  }
+
+  // Totals
+  let tm = 0, td = 0;
+  for (const c of workerCounts.values()) {
+    tm += c.matzah_sheet.size;
+    td += c.dough_ball.size;
+  }
+  document.getElementById('tm').textContent = tm;
+  document.getElementById('td').textContent = td;
+}
+
+function setBadge(cls, text) {
+  const b = document.getElementById('badge');
+  b.className = 'badge b-' + cls;
+  b.textContent = text;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// MAIN PROCESSING LOOP
+// ═══════════════════════════════════════════════════════════════════════
+async function startProcessing() {
+  if (!videoFile || running || !handLandmarker) return;
+  running = true; stopRequested = false;
+
+  // Reset state
+  workers = []; nextWorkerId = 1;
+  workerCounts = new Map();
+  productTracks = []; nextProductId = 1;
+  stickyAssignments = new Map();
+
+  setBadge('run', 'PROCESSING');
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnStop').disabled = false;
+  const ph = document.getElementById('ph');
+  if (ph) ph.style.display = 'none';
+  canvas.style.display = 'block';
+
+  const targetFps = parseInt(document.getElementById('fpsSelect').value) || 2;
+  const frameInterval = 1.0 / targetFps;
+
+  await new Promise(r => { if (vid.readyState >= 1) r(); else vid.addEventListener('loadedmetadata', r, { once: true }); });
+
+  const duration = vid.duration;
+  const totalFrames = Math.ceil(duration * targetFps);
+  let frameNum = 0;
+  const t0 = performance.now();
+
+  vid.currentTime = 0;
+
+  async function processNext() {
+    if (stopRequested || vid.currentTime >= duration - 0.05) {
+      running = false;
+      setBadge('done', stopRequested ? 'STOPPED' : 'COMPLETE');
+      document.getElementById('btnStart').disabled = false;
+      document.getElementById('btnStop').disabled = true;
+      return;
+    }
+
+    await new Promise(r => { vid.onseeked = r; vid.currentTime = Math.min(frameNum * frameInterval, duration - 0.05); });
+    frameNum++;
+
+    // Run hand detection (local) and product detection (API) IN PARALLEL
+    const [hands, rawProducts] = await Promise.all([
+      Promise.resolve(detectHands()),
+      detectProducts()
+    ]);
+
+    // Cluster hands → workers
+    const clusters = clusterHandsToWorkers(hands);
+
+    // Update worker tracker
+    updateWorkerTracker(clusters);
+
+    // Track products
+    const activeProducts = updateProductTracker(rawProducts);
+
+    // Assign products to workers
+    const assignments = assignProductsToWorkers(activeProducts);
+
+    // Draw
+    drawFrame(activeProducts, assignments);
+
+    // Update UI
+    const elapsed = (performance.now() - t0) / 1000;
+    document.getElementById('iFrame').textContent = `${frameNum} / ${totalFrames}`;
+    document.getElementById('iProg').textContent = ((frameNum/totalFrames)*100).toFixed(1) + '%';
+    document.getElementById('iFps').textContent = (frameNum/elapsed).toFixed(2) + ' fps';
+    document.getElementById('iHands').textContent = hands.length;
+    document.getElementById('iWorkers').textContent = workers.filter(w => w.lost === 0).length;
+    document.getElementById('iDets').textContent = activeProducts.length;
+    document.getElementById('pbar').style.width = ((frameNum/totalFrames)*100) + '%';
+    updateWorkersUI();
+
+    requestAnimationFrame(() => processNext());
+  }
+
+  processNext();
+}
+
+function stopProcessing() {
+  stopRequested = true;
+  document.getElementById('btnStop').disabled = true;
+}
+
+// Make functions available globally (called from onclick)
+window.startProcessing = startProcessing;
+window.stopProcessing = stopProcessing;
+window.pickFile = pickFile;
+</script>
+</body>
+</html>

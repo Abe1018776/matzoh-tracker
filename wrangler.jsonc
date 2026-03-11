@@ -1,0 +1,8 @@
+{
+  "name": "matzoh-tracker",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-03-10",
+  "assets": {
+    "directory": "./public"
+  }
+}
